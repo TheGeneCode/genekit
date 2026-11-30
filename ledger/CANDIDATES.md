@@ -186,9 +186,15 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
     folder, or the XDG state dir, each suffixed with an app name; deliberately separate
     from the app's user-facing data root, which may live in a synced folder. Hand-rolled
     to avoid a new wheel.
+  - MeadowLark/src/user_dirs.py:20-30 — 2026-11-28 — sys.platform branch returning a
+    pathlib.Path for the app's per-user settings root: a roaming-profile folder under the home
+    dir on Windows, Application Support on macOS, the XDG config dir elsewhere (its override
+    honoured only when absolute), suffixed with an app name. Hand-rolled so the Windows result
+    stays identical to an earlier hard-coded path and no wheel joins a frozen bundle.
 - notes: platformdirs covers this; the open question is whether a small stdlib helper
-  beats a dependency for apps that need only one of its directories. Revisit at a second
-  sighting.
+  beats a dependency for apps that need only one of its directories. Second sighting is a
+  config root, not a state dir — same shape, different XDG/Windows base; a promoted helper
+  would take the kind as a parameter. Below the 3-sighting threshold: stays candidate.
 
 ## capped-backoff — capped exponential backoff delay for a poll loop
 - status: promoted (genekit.backoff, py-v0.6.0)
@@ -275,10 +281,10 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - status: candidate
 - language: php
 - sightings:
-  - diet/searchParser.php:28-59 — 2026-09-25 — static helper pair:
-    single-pass strtr map escapes the escape char, percent and underscore, then wraps in
-    percent signs; companion emits the predicate with an explicit ESCAPE clause using a
-    non-backslash char so behaviour is independent of the server's backslash-escape SQL mode.
+  - diet/searchParser.php:28-69 — 2026-11-25 — static helpers:
+    single-pass strtr map escapes the escape char, percent and underscore (escape-only form split
+    out so anchored patterns reuse it), a wrapper adds percent signs; companion emits the predicate
+    with an explicit ESCAPE clause using a non-backslash char, independent of backslash-escape SQL mode.
 - notes: a Python port would take the escape char as a parameter; driver-agnostic.
 
 ## http-json-get — GET-only JSON fetch over stdlib urllib with header-borne auth
@@ -287,7 +293,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - sightings:
   - remove-the-bloat/src/remove_the_bloat/pipeline/plex.py:49-64,99-128 — 2026-09-25 — opener with proxies disabled and redirects refused; credential sent in a request header and scrubbed from every error message; transport, HTTP-status and decode errors normalised into one app exception raised without chaining; injectable fetch callable for tests.
   - MeadowLark/scripts/ffmpeg_pin.py:403-434 — 2026-11-07 — stdlib urllib GET returning raw bytes (JSON decoding left to the caller); https-only scheme guard, fixed timeout; optional bearer credential sent as an unredirected header so a redirect never forwards it; transport and HTTP-status errors normalised into one app exception raised without chaining; module-level seam monkeypatched by tests.
-- notes: second sighting differs on redirects (followed here, credential kept off the redirected request) and returns bytes rather than decoded JSON; a port would likely take a decode flag or return bytes plus a JSON helper.
+  - whatToWatch/api_functions.py:27-54 — 2026-11-29 — `_tmdb_get` over third-party requests, not urllib: base URL plus path, bearer header, overridable default timeout; a missing credential raises a dedicated exception before any request; non-200 logged once and returned as None rather than raised; decoded JSON on success. No redirect or scrubbing policy of its own.
+- notes: second sighting differs on redirects (followed here, credential kept off the redirected request) and returns bytes rather than decoded JSON; a port would likely take a decode flag or return bytes plus a JSON helper. Third sighting (2026-11-29) judged a neighbour, not ripe: it wraps requests, which already owns redirects and auth headers, and returns None instead of one normalised exception; it does not count toward admission.
 
 ## verified-download — fetch a release archive over HTTPS, prove its SHA256, extract only named members
 - status: candidate
@@ -331,8 +338,7 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - status: candidate
 - language: php
 - sightings:
-  - personal-dashboard/app/Dashboard/Sources/GoogleHealth/CivilWindows.php:25-48 — 2026-10-12 — splits an inclusive civil-date span into windows of at most N days, end exclusive, stepping with calendar addDays on zone-local midnights so a DST change never moves a boundary off midnight. First after last gives none; N below 1 raises.
-  - personal-dashboard/app/Dashboard/Sources/GitHubSource.php:87-113 — 2026-10-12 — same walk with a calendar-year step: windows chosen so an API's per-request span cap is never exceeded, the last one clamped to today in the owner's zone; a UTC instant is converted to that zone before its date is taken.
+  - personal-dashboard/app/Dashboard/Support/CivilWindows.php:30-72 — 2026-11-21 — consolidates the two earlier same-repo sightings: one private walk taking a "window end for a start" closure, with public N-day (addDays, N below 1 raises) and calendar-year (addYear, month overflow on Feb 29) steppers. Zone-local midnights, end exclusive, last window clamped to the day after the last date; first after last gives none.
   - potd/android/app/src/main/java/com/thegenecode/potd/media/DayWindow.kt:24-32 — 2026-10-20 — one civil day to half-open instant bounds via the zone-aware start of day for the day and for day+1 (calendar arithmetic, so a DST day is 23 or 25 hours and a skipped midnight resolves forward); a second, wider pair pads the span by a fixed duration. Kotlin, java.time.
 - notes: Re-examined 2026-10-20, not ripe. The two span-splitting sightings share one repo; the
   third bounds a single day, which java.time's zone-aware start of day already does in one call, so
@@ -390,7 +396,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - language: python
 - sightings:
   - remake/backend/src/remake/importing/fetch.py:96-312 — 2026-10-22 — resolve inside the HTTP transport's network backend; refuse unless every answer is global after unwrapping mapped/6to4/Teredo/NAT64 forms; connect to the vetted address so TLS still checks the hostname; re-vet each hand-followed redirect; stream the body against a size cap under one deadline; ignore proxy env.
-- notes: 1 of 3 sightings. API sketch: an address predicate plus a transport and a page-fetch function taking timeout, size cap and redirect limit.
+  - personal-agents/packages/agents-core/src/agents_core/ssrf.py:56-239 — 2026-11-28 — sync httpx: a transport subclass swaps its pool's network backend for one that resolves, refuses unless every answer is global (mapped/NAT64/6to4/Teredo unwrapped), dials the vetted IP; redirects re-vetted free; proxy env off. Adds a DNS-free stored-URL precheck and a headless-browser route guard. Independent: sync stack, no size cap.
+- notes: 2 of 3 sightings. API sketch: an address predicate plus a transport and a page-fetch function taking timeout, size cap and redirect limit.
 
 ## sqlite-verified-snapshot — copy a live WAL SQLite database consistently and prove the copy is sound
 - status: promoted (genekit.sqlite_snapshot, py-v0.5.0)
@@ -439,7 +446,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - language: python
 - sightings:
   - personal-agents/packages/agents-core/src/agents_core/sqlite_fts.py:4-55 — 2026-11-10 — classify the stdlib sqlite3 OperationalError text as a malformed-query error, retry once with every whitespace token as a quoted FTS5 string (inner quotes doubled); skip the retry when the query already uses phrase or column syntax.
-- notes: three small pure helpers; caller owns the execute/retry loop.
+  - remake/backend/src/remake/search/query.py:101-127 — 2026-11-19 — prevention rather than fallback: extract word-character terms (input length and term count capped), double-quote every term so FTS5 reads typed operators and stray quotes as literal strings, `*` on the last term only for as-you-type prefix matching; None when nothing word-like remains. No error classification or retry.
+- notes: three small pure helpers; caller owns the execute/retry loop. 2 of 3 sightings, 2 repos, two shapes (retry-on-error vs always-quote); a port might offer both, the always-quote builder doubling as the retry's second attempt.
 
 
 ## robust-baseline-stats — robust z-score and Poisson upper-tail helpers for "is this observation unusual for its own history"
@@ -461,6 +469,34 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - status: candidate
 - language: php
 - sightings:
-  - personal-dashboard/app/Dashboard/Sources/GoogleHealthSource.php:301-311 — 2026-11-12 — static civilDate(): Carbon createFromFormat with a reset-fields format in a caller-named zone, then a format round trip so rolled-over dates (Feb 31) return null instead of the next month; catches the parse exception to null.
-  - personal-dashboard/app/Dashboard/Sources/StepsHistory/StepsHistoryConfig.php:188-197 — 2026-11-12 — static isDate(): same round-trip check but boolean only, no zone, used to validate config date lists.
+  - personal-dashboard/app/Dashboard/Support/CivilDate.php:24-86 — 2026-11-21 — consolidates the two earlier same-repo sightings: Carbon createFromFormat with a reset-fields format in a caller-named zone plus a format round trip (Feb 31 gives null, parse exception caught to null); boolean and throwing variants; {year, month, day} int parts formatted then parsed the same way; inclusive day walk as a generator.
 - notes: Same-repo sightings; needs a second repo. Python analogue would be date.fromisoformat plus a length/pattern guard, since fromisoformat accepts extended forms.
+
+## cli-runner — run an external CLI, capture text output, turn non-zero exit into one app exception
+- status: candidate
+- language: python
+- sightings:
+  - .claude/scripts/check_public_repo_baseline.py:99-111 — 2026-11-13 — subprocess.run wrapper for a forge CLI: argument list (no shell), UTF-8 text capture, optional stdin, non-zero exit raised as a dedicated exception carrying trimmed stderr; a missing executable propagates untouched; callers take the runner as an injectable callable so tests use a dict-backed fake.
+  - .claude/scripts/workspace_status.py:91-109 — 2026-11-13 — same wrapper for git with a per-call working directory: undecodable bytes replaced, a timeout converted to the same exception, an environment flag turning off credential prompts so a headless run cannot hang; stderr falling back to stdout, then to the exit code, as the message.
+- notes: 2 sightings, both in one config directory (repo count 1). Port would take program name, cwd, timeout and extra env as parameters; the exception type should be per-caller or a shared base.
+
+## glob-capture-rewrite — rewrite a string with a star-glob whose wildcards are captured and reused by position
+- status: candidate
+- language: php
+- sightings:
+  - diet/foodReplace.php:47-109 — 2026-11-25 — star is the only metachar, pattern anchored to the whole value: compiled once to a case-insensitive UTF-8 PCRE with lazy capture groups (literal parts via preg_quote) plus an anchored SQL LIKE prefilter from the same parts; replacement's i-th star takes capture i by plain concatenation, never preg_replace, so dollar/backslash stay literal; flags dropped non-empty captures.
+- notes: Python port: fnmatch.translate captures nothing, so build the regex from re.escape'd parts; parameterize case folding and the prefilter dialect.
+
+## path-env-append — append existing directories to a PATH-style variable without duplicates
+- status: candidate
+- language: python
+- sightings:
+  - MeadowLark/src/platform_runtime.py:54-80 — 2026-11-28 — pure helper: split the value on os.pathsep, exact-string dedupe, injectable existence predicate, order-preserving append; returns the input unchanged when nothing qualifies.
+- notes: Caller owns the environ write; a thin wrapper applies it to a mapping.
+
+## json-array-stream — iterate one large JSON array's items without loading the whole document
+- status: candidate
+- language: python
+- sightings:
+  - personal-dashboard/scripts/timeline_homes.py:109-141 — 2026-11-29 — generator over a text handle: reads fixed-size chunks until the quoted key and its opening bracket, then json.JSONDecoder.raw_decode per item, skipping whitespace/commas; a decode error before EOF means a split item, so it appends the next chunk and retries; the buffer is trimmed to the unread tail. Works on zipfile handles via a TextIOWrapper.
+- notes: Key match is a plain substring (first occurrence); a port would take a path of keys or a top-level-array mode, and bytes input.

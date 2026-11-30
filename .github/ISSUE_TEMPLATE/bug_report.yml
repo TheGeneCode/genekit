@@ -1,0 +1,16 @@
+name: Bug report
+description: Issues are disabled on this repo; this form exists only as a fallback.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: Before submitting
+      options:
+        - label: I read CONTRIBUTING.md and understand this repo does not take issues or pull requests
+          required: true
