@@ -4,7 +4,20 @@
 
 - Nothing yet.
 
-## py-v1.0.0 — 2026-12-25
+## py-v1.1.0 — 2026-12-27
+
+### Added
+- **`genekit.same_origin`**, promoted from the `same-origin-write-guard` ledger candidate (3
+  independent sightings across potd, personal-agents and evertold).
+  - `SameOriginWriteGuard`: ASGI middleware that refuses a state-changing request from another
+    site's page, without tokens and without reading the body.
+  - `is_same_origin`: the bare decision, for a framework that is not ASGI.
+  - Two modes. With no configured address, `Sec-Fetch-Site` decides and `Origin` against `Host` is
+    the fallback. With `allowed_origins`, a present `Origin` must be listed, which also stops DNS
+    rebinding.
+  - Defaults refuse: missing headers, a repeated header and `same-site` are all turned away.
+  - Limits: `Host` carries no scheme, WebSocket handshakes are not checked, and this is not
+    authentication.
 
 ### Changed
 - **Breaking: log files are size-limited by default.** `configure_logging`, `add_file_handler` and

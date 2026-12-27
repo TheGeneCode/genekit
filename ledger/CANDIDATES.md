@@ -535,7 +535,7 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - notes: 2026-12-22 admission check: not ripe, since every sighting is JS and genekit has no JS language dir. A port would take the inset ratio and background as parameters and must keep the output opaque (transparent apple touch icons render as black squares on iOS).
 
 ## same-origin-write-guard — refuse state-changing browser requests that did not come from the app's own pages
-- status: ripe
+- status: promoted (genekit.same_origin, py-v1.1.0)
 - language: python
 - sightings:
   - potd/backend/src/potd/viewer/security.py:163-200 — 2026-12-23 — raw ASGI middleware on API paths: a present `Origin` must equal one configured public origin, else fetch metadata must say same-origin; neither header refuses; duplicated headers refuse; a fixed set of exempt paths.
@@ -543,7 +543,12 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
   - evertold/backend/src/evertold/middleware/cross_origin.py:1-69 — 2026-12-23 — fetch metadata only, modelled on Go's CrossOriginProtection without its `Origin` fallback; a missing header passes, since non-browser clients hold no ambient cookie.
   - remake/backend/src/remake/identity/origin.py:1-76 — 2026-12-23 — fetch metadata decides when present, so a proxy that rewrites `Host` is harmless; else `Origin` against `Host`; neither header refuses, and scripted clients send the metadata header themselves.
   - whatToWatch/web/top_movies_api.py:18-37 — 2026-12-24 — Flask (WSGI) request hook for a loopback-only page: a changing request needs an `Origin` equal to the request's own host URL, so a missing one refuses; a host-name allowlist stops DNS rebinding; framing is denied.
-- notes: 2026-12-23 admission check: the first three count (same problem, same raw ASGI shape, three repos). remake was written after reading two of them, so it is the consumer, not a sighting. Starlette ships no such guard, and token-based CSRF packages need a form or cookie round trip that a JSON API lacks. Parameters: missing-header policy, trusted origins, path predicate, exempt paths, refusal body. Raw ASGI needs no Starlette import, so no dependency.
+- notes: Promoted 2026-12-27 as `genekit.same_origin` (py-v1.1.0). Counted: potd, personal-agents and evertold (same problem, same raw ASGI shape); remake was written after reading two of them, and whatToWatch does it in a WSGI hook, so both are consumers. Starlette ships no such guard, and token-based CSRF packages need a form or cookie round trip that a JSON API lacks. Two token-free packages exist (asgi-cross-origin-protection, modern-csrf), but both were new in 2026, need a newer Python than genekit's floor, and document no mode where a configured origin replaces the `Host` comparison. Dropped: a `Referer` fallback and a WSGI class.
+  - migrate: remake pending — adopt `SameOriginWriteGuard`.
+  - migrate: evertold pending — adopt `SameOriginWriteGuard`.
+  - migrate: potd pending — adopt `SameOriginWriteGuard`.
+  - migrate: personal-agents pending — adopt `SameOriginWriteGuard`.
+  - migrate: whatToWatch pending — adopt `is_same_origin`.
 
 ## bash-from-pytest-windows — run a POSIX shell script under Git Bash from pytest on Windows
 - status: candidate
