@@ -544,8 +544,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
   - remake/backend/src/remake/identity/origin.py:1-76 — 2026-12-23 — fetch metadata decides when present, so a proxy that rewrites `Host` is harmless; else `Origin` against `Host`; neither header refuses, and scripted clients send the metadata header themselves.
   - whatToWatch/web/top_movies_api.py:18-37 — 2026-12-24 — Flask (WSGI) request hook for a loopback-only page: a changing request needs an `Origin` equal to the request's own host URL, so a missing one refuses; a host-name allowlist stops DNS rebinding; framing is denied.
 - notes: Promoted 2026-12-27 as `genekit.same_origin` (py-v1.1.0). Counted: potd, personal-agents and evertold (same problem, same raw ASGI shape); remake was written after reading two of them, and whatToWatch does it in a WSGI hook, so both are consumers. Starlette ships no such guard, and token-based CSRF packages need a form or cookie round trip that a JSON API lacks. Two token-free packages exist (asgi-cross-origin-protection, modern-csrf), but both were new in 2026, need a newer Python than genekit's floor, and document no mode where a configured origin replaces the `Host` comparison. Dropped: a `Referer` fallback and a WSGI class.
-  - migrate: remake pending — adopt `SameOriginWriteGuard`.
-  - migrate: evertold pending — adopt `SameOriginWriteGuard`.
+  - migrate: remake done 2026-12-27 at py-v1.1.0 — `SameOriginWriteGuard`; call sites edited, no shim. Accepted change: a user-started request (`Sec-Fetch-Site: none`) now passes.
+  - migrate: evertold done 2026-12-27 at py-v1.1.0 — `SameOriginWriteGuard`; call sites edited, no shim. Accepted change: without fetch metadata, a present `Origin` must match `Host`.
   - migrate: potd pending — adopt `SameOriginWriteGuard`.
   - migrate: personal-agents pending — adopt `SameOriginWriteGuard`.
   - migrate: whatToWatch pending — adopt `is_same_origin`.
