@@ -15,7 +15,7 @@ pull requests are not being taken.
 ## Module inventory
 | Module | Provides | Since |
 |---|---|---|
-| `logging` | opinionated root config (rich/plain/none console on stderr), optional size-based file rotation, scoped per-file routing, dedicated file loggers | py-v0.1.0 |
+| `logging` | opinionated root config (rich/plain/none console on stderr), log files size-limited by default, scoped per-file routing, dedicated file loggers | py-v0.1.0 |
 | `tz` | timezone resolution that degrades instead of crashing, explicit naive-input policy, epoch/datetime display formatting that always converts first | py-v0.3.0 |
 | `atomic_write` | write-then-replace so a reader never sees a half-written file; unique temp name always, cleanup on any failure, raise-or-ignore as a parameter | py-v0.4.0 |
 | `sqlite_snapshot` | consistent copy of a live (WAL) SQLite database, trusted only after the copy passes integrity_check: read-only source, never overwrites, failed copy removed or set aside, VACUUM INTO or page-exact backup | py-v0.5.0 |
@@ -40,22 +40,24 @@ reality is worse than no registry, because the next break will trust it.
 |---|---|---|
 | `logging` | remove-the-bloat | py-v0.4.0 |
 | `logging` | Starling | py-v0.4.0 |
-| `logging` | MeadowLark | py-v0.4.0 |
-| `logging` | personal-agents (price-tracker) | py-v0.6.0 |
+| `logging` | MeadowLark | py-v0.6.0 |
+| `logging` | personal-agents | py-v0.6.0 |
 | `logging` | quicknote | py-v0.6.0 |
-| `logging` | Plex | py-v0.4.0 |
+| `logging` | Plex | py-v0.6.0 |
 | `logging` | remake | py-v0.5.0 |
 | `logging` | potd | py-v0.6.0 |
-| `tz` | MeadowLark | py-v0.4.0 |
+| `logging` | whatToWatch | py-v0.6.0 |
+| `tz` | MeadowLark | py-v0.6.0 |
 | `tz` | personal-agents | py-v0.6.0 |
 | `tz` | remove-the-bloat | py-v0.4.0 |
 | `atomic_write` | Starling | py-v0.4.0 |
-| `atomic_write` | MeadowLark | py-v0.4.0 |
+| `atomic_write` | MeadowLark | py-v0.6.0 |
 | `atomic_write` | evertold | py-v0.5.0 |
 | `atomic_write` | remove-the-bloat | py-v0.4.0 |
 | `atomic_write` | potd | py-v0.6.0 |
 | `atomic_write` | remake | py-v0.5.0 |
 | `atomic_write` | personal-agents (civic-watch) | py-v0.6.0 |
+| `atomic_write` | heron (spike) | py-v0.6.0 |
 | `sqlite_snapshot` | potd | py-v0.6.0 |
 | `sqlite_snapshot` | quicknote | py-v0.6.0 |
 | `sqlite_snapshot` | remake | py-v0.5.0 |
@@ -63,3 +65,5 @@ reality is worse than no registry, because the next break will trust it.
 | `backoff` | quicknote | py-v0.6.0 |
 | `backoff` | potd | py-v0.6.0 |
 | `backoff` | personal-agents | py-v0.6.0 |
+| `backoff` | heron (spike) | py-v0.6.0 |
+| `backoff` | whatToWatch | py-v0.6.0 |

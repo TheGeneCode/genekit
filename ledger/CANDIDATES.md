@@ -70,9 +70,10 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
     logging drove adding optional size-based rotation (`rotate_bytes` / `backup_count`,
     both-or-neither) to the released module.
   - migrate: quicknote done 2026-09-16 — adopted directly by a new worker entry point with no prior
-    app-local setup: `configure_logging` with size rotation, no shim. On py-v0.5.0 since 2026-10-23.
-  - adopt-pending: one further repo has a hand-rolled implementation, found 2026-07-17 —
-    candidate for `/genekit adopt`. An external fork was surveyed and excluded as not our code.
+    app-local setup: `configure_logging` with size rotation, no shim.
+  - migrate: whatToWatch done 2026-11-28 at py-v0.6.0 — the adopt-pending repo found 2026-07-17.
+    `configure_logging` once at the entry point (file-only, size rotation), `get_logger` in modules,
+    no shim; the import-time root config is gone. An external fork was surveyed and excluded.
 
 ## tz-helpers — timezone-aware datetime construction and conversion
 - status: promoted (genekit.tz, py-v0.3.0)
@@ -133,9 +134,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
     structured record emission.
   - personal-agents/packages/agents-core/src/agents_core/base_app_log.py — 2026-07-16 — shared app
     log base.
-- notes: Both sightings are in one repo, so this is 0 repos short of the 2-repo requirement only if
-  a second repo appears — it needs an independent sighting elsewhere, not a third file in
-  `agents-core`. **The relationship to `logging-setup` must be resolved at promotion time**: one
+- notes: Both sightings are in one repo, so it needs an independent sighting in a second repo, not
+  a third file in `agents-core`. **The relationship to `logging-setup` must be resolved at promotion time**: one
   module with a structured mode, or two modules with a shared core. Do not promote either in a way
   that prejudges that decision. `genekit.logging` (py-v0.1.0) shipped without a structured mode and
   without a formatter-injection seam, so the decision remains open — but it is now a *change* to
@@ -146,8 +146,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - language: python
 - sightings:
   - MeadowLark/src/progress_smoothing.py — 2026-08-26 — `ProgressSmoother`: deque of
-    (timestamp, cumulative bytes) samples pruned to a window of
-    `clamp(elapsed * 0.25, 3s, 30s)`; derives speed and ETA, EMA-smooths a noisy total
+    (timestamp, cumulative bytes) samples pruned to a window that is a fixed fraction of
+    elapsed time, clamped between a floor and a ceiling; derives speed and ETA, EMA-smooths a noisy total
     estimate, and throttles UI repaints. Cumulative series spans file boundaries so the
     rate survives yt-dlp's video-stream → audio-stream switch.
 - notes: 1 of 3 sightings. Generalisation concerns: the byte-count/ETA vocabulary is
@@ -159,7 +159,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - status: candidate
 - language: python
 - sightings:
-  - remove-the-bloat — 2026-07-16 — app config file plus an env-var override naming its location.
+  - remove-the-bloat/src/remove_the_bloat/cli/__init__.py:84-94 — 2026-07-16 — app config file plus
+    an env-var override naming its location (coordinates added 2026-12-03).
   - personal-agents/packages/agents-core/src/agents_core/config.py — 2026-07-16 — config loading for
     agent apps.
   - Plex/plex_common.py:28-64 — 2026-10-21 — frozen dataclass built from a defaults dict, overlaid
@@ -293,7 +294,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - sightings:
   - remove-the-bloat/src/remove_the_bloat/pipeline/plex.py:49-64,99-128 — 2026-09-25 — opener with proxies disabled and redirects refused; credential sent in a request header and scrubbed from every error message; transport, HTTP-status and decode errors normalised into one app exception raised without chaining; injectable fetch callable for tests.
   - MeadowLark/scripts/ffmpeg_pin.py:403-434 — 2026-11-07 — stdlib urllib GET returning raw bytes (JSON decoding left to the caller); https-only scheme guard, fixed timeout; optional bearer credential sent as an unredirected header so a redirect never forwards it; transport and HTTP-status errors normalised into one app exception raised without chaining; module-level seam monkeypatched by tests.
-  - whatToWatch/api_functions.py:27-54 — 2026-11-29 — `_tmdb_get` over third-party requests, not urllib: base URL plus path, bearer header, overridable default timeout; a missing credential raises a dedicated exception before any request; non-200 logged once and returned as None rather than raised; decoded JSON on success. No redirect or scrubbing policy of its own.
+  - whatToWatch/api_functions.py:27-54 — 2026-11-29 — the app's private GET helper over third-party requests, not urllib: base URL plus path, bearer header, overridable default timeout; a missing credential raises a dedicated exception before any request; non-200 logged once and returned as None rather than raised; decoded JSON on success. No redirect or scrubbing policy of its own.
+  - followup/src/followup/wiki.py:111-126 — 2026-12-27 — stdlib urllib GET returning decoded JSON, no credential; fixed timeout and generic client name; on a rate-limit reply waits the server-stated delay, capped, and retries once; status, transport and decode errors become one app exception; injectable opener and sleep. No auth, so a neighbour of this shape.
 - notes: second sighting differs on redirects (followed here, credential kept off the redirected request) and returns bytes rather than decoded JSON; a port would likely take a decode flag or return bytes plus a JSON helper. Third sighting (2026-11-29) judged a neighbour, not ripe: it wraps requests, which already owns redirects and auth headers, and returns None instead of one normalised exception; it does not count toward admission.
 
 ## verified-download — fetch a release archive over HTTPS, prove its SHA256, extract only named members
@@ -340,8 +342,8 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - sightings:
   - personal-dashboard/app/Dashboard/Support/CivilWindows.php:30-72 — 2026-11-21 — consolidates the two earlier same-repo sightings: one private walk taking a "window end for a start" closure, with public N-day (addDays, N below 1 raises) and calendar-year (addYear, month overflow on Feb 29) steppers. Zone-local midnights, end exclusive, last window clamped to the day after the last date; first after last gives none.
   - potd/android/app/src/main/java/com/thegenecode/potd/media/DayWindow.kt:24-32 — 2026-10-20 — one civil day to half-open instant bounds via the zone-aware start of day for the day and for day+1 (calendar arithmetic, so a DST day is 23 or 25 hours and a skipped midnight resolves forward); a second, wider pair pads the span by a fixed duration. Kotlin, java.time.
-- notes: Re-examined 2026-10-20, not ripe. The two span-splitting sightings share one repo; the
-  third bounds a single day, which java.time's zone-aware start of day already does in one call, so
+- notes: Re-examined 2026-10-20, not ripe. The span-splitting sighting consolidates two earlier
+  helpers from one repo; the other bounds a single day, which java.time's zone-aware start of day already does in one call, so
   it is a different problem. No sighting is in a language genekit ships, so a promotion would have
   no consumer to migrate. Needs a span-splitting sighting in a second repo.
 
@@ -434,6 +436,13 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
   - personal-agents/packages/agents-core/src/agents_core/scheduler/watchdog.py:221-260 — 2026-11-08 — `arm_hard_deadline`: daemon threading.Timer whose callback runs an optional on-expire hook (errors suppressed), flushes root logging handlers, then os._exit(1); returns the timer so the caller cancels on success; rejects non-positive budgets. Guards a cron-fired single-cycle CLI against a wedged browser.
 - notes: os._exit is deliberate (wedged threads block normal shutdown). API sketch: budget seconds + optional hook in, cancellable handle out; a context-manager form is the obvious generalization.
 
+## win-child-dies-with-parent — kill a child process tree on Windows when the parent ends for any reason
+- status: candidate
+- language: python
+- sightings:
+  - llmpool/src/llmpool/winjob.py:1-105 — 2026-12-27 — `ChildJob`: ctypes job object with the kill-on-close limit, assigned by pid right after the start; closing either kills what is left or lifts the limit first so a deliberate leftover survives; a setup failure is logged, not raised. Covers a hard-terminated parent, which no in-process cleanup can.
+- notes: descendants started before the assignment are not covered; starting the child suspended would close that gap.
+
 ## sqlite-lease-queue — persistent job queue with leases, fencing and expiry on SQLite
 - status: candidate
 - language: python
@@ -445,7 +454,7 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - status: candidate
 - language: python
 - sightings:
-  - personal-agents/packages/agents-core/src/agents_core/sqlite_fts.py:4-55 — 2026-11-10 — classify the stdlib sqlite3 OperationalError text as a malformed-query error, retry once with every whitespace token as a quoted FTS5 string (inner quotes doubled); skip the retry when the query already uses phrase or column syntax.
+  - personal-agents/packages/agents-core/src/agents_core/sqlite_fts.py:4-52 — 2026-11-10 — classify the stdlib sqlite3 OperationalError text as a malformed-query error, retry once with every whitespace token as a quoted FTS5 string (inner quotes doubled); skip the retry when the query already uses phrase or column syntax.
   - remake/backend/src/remake/search/query.py:101-127 — 2026-11-19 — prevention rather than fallback: extract word-character terms (input length and term count capped), double-quote every term so FTS5 reads typed operators and stray quotes as literal strings, `*` on the last term only for as-you-type prefix matching; None when nothing word-like remains. No error classification or retry.
 - notes: three small pure helpers; caller owns the execute/retry loop. 2 of 3 sightings, 2 repos, two shapes (retry-on-error vs always-quote); a port might offer both, the always-quote builder doubling as the retry's second attempt.
 
@@ -476,9 +485,10 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - status: candidate
 - language: python
 - sightings:
-  - .claude/scripts/check_public_repo_baseline.py:99-111 — 2026-11-13 — subprocess.run wrapper for a forge CLI: argument list (no shell), UTF-8 text capture, optional stdin, non-zero exit raised as a dedicated exception carrying trimmed stderr; a missing executable propagates untouched; callers take the runner as an injectable callable so tests use a dict-backed fake.
-  - .claude/scripts/workspace_status.py:91-109 — 2026-11-13 — same wrapper for git with a per-call working directory: undecodable bytes replaced, a timeout converted to the same exception, an environment flag turning off credential prompts so a headless run cannot hang; stderr falling back to stdout, then to the exit code, as the message.
-- notes: 2 sightings, both in one config directory (repo count 1). Port would take program name, cwd, timeout and extra env as parameters; the exception type should be per-caller or a shared base.
+  - home/claude/scripts/check_public_repo_baseline.py:99-111 — 2026-11-13 — subprocess.run wrapper for a forge CLI: argument list (no shell), UTF-8 text capture, optional stdin, non-zero exit raised as a dedicated exception carrying trimmed stderr; a missing executable propagates untouched; callers take the runner as an injectable callable so tests use a dict-backed fake.
+  - home/claude/scripts/workspace_status.py:88-107 — 2026-11-13 — same wrapper for git with a per-call working directory: undecodable bytes replaced, a timeout converted to the same exception, an environment flag turning off credential prompts so a headless run cannot hang; stderr falling back to stdout, then to the exit code, as the message.
+- notes: 2 sightings, both in one repo (repo count 1); coordinates moved 2026-12-03 when the
+  scripts moved into that repo. Port would take program name, cwd, timeout and extra env as parameters; the exception type should be per-caller or a shared base.
 
 ## glob-capture-rewrite — rewrite a string with a star-glob whose wildcards are captured and reused by position
 - status: candidate
@@ -500,3 +510,84 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - sightings:
   - personal-dashboard/scripts/timeline_homes.py:109-141 — 2026-11-29 — generator over a text handle: reads fixed-size chunks until the quoted key and its opening bracket, then json.JSONDecoder.raw_decode per item, skipping whitespace/commas; a decode error before EOF means a split item, so it appends the next chunk and retries; the buffer is trimmed to the unread tail. Works on zipfile handles via a TextIOWrapper.
 - notes: Key match is a plain substring (first occurrence); a port would take a path of keys or a top-level-array mode, and bytes input.
+
+## container-memory-peak — read a process's own container memory peak, limit and limit-hit counters from cgroup files, returning nothing off-Linux or when unlimited
+- status: candidate
+- language: python
+- sightings:
+  - personal-agents/packages/agents-core/src/agents_core/container_memory.py:1-109 — 2026-12-01 — frozen dataclass over the container's own cgroup v1 memory files (peak, limit, fail counter, optional swap-inclusive counter); every read error, a missing directory, or the kernel's unlimited sentinel yields None. A reporter formats one summary line, flags near-limit or any hit, and never raises.
+- notes: cgroup v2 (peak/max/events files) not covered; a port would probe both layouts.
+
+## qt-call-thread — run a callable on a Qt worker thread and deliver its result on the GUI thread
+- status: candidate
+- language: python
+- sightings:
+  - MeadowLark/src/qt_threads.py:1-100 — 2026-12-02 — one-shot callable on a QThread; result delivered through a GUI-thread relay object so delivery thread is guaranteed; failure yields None; caller-owned registry keeps workers alive; bounded quit-then-terminate shutdown helper.
+- notes: PyQt6-specific; keep logging injectable.
+
+## pwa-icon-set — render one SVG source into the standard PWA icon set
+- status: candidate
+- language: js
+- sightings:
+  - evertold/frontend/scripts/generate-icons.mjs:1-56 — 2026-12-22 — headless-browser screenshot of the SVG at each size; square any-purpose icons, a maskable variant with the art inset on a padded background, an apple touch icon; background comes from the SVG itself.
+  - quicknote/frontend/scripts/gen-icons.mjs:1-32 — 2026-12-22 — sharp rasterizes the SVG into the same outputs; the script paints the opaque background and sets the maskable inset ratio.
+  - remake/frontend/scripts/gen-icons.mjs:1-32 — 2026-12-22 — sharp variant of the same; differs only in a tighter maskable inset ratio.
+- notes: 2026-12-22 admission check: not ripe, since every sighting is JS and genekit has no JS language dir. A port would take the inset ratio and background as parameters and must keep the output opaque (transparent apple touch icons render as black squares on iOS).
+
+## same-origin-write-guard — refuse state-changing browser requests that did not come from the app's own pages
+- status: ripe
+- language: python
+- sightings:
+  - potd/backend/src/potd/viewer/security.py:163-200 — 2026-12-23 — raw ASGI middleware on API paths: a present `Origin` must equal one configured public origin, else fetch metadata must say same-origin; neither header refuses; duplicated headers refuse; a fixed set of exempt paths.
+  - personal-agents/apps/web-ui/src/web_ui/security.py:49-135 — 2026-12-23 — same guard inside a wider middleware: cross-site fetch metadata refuses, then `Origin`, then `Referer`, is compared to `Host`; a request with none of them passes as a non-browser client.
+  - evertold/backend/src/evertold/middleware/cross_origin.py:1-69 — 2026-12-23 — fetch metadata only, modelled on Go's CrossOriginProtection without its `Origin` fallback; a missing header passes, since non-browser clients hold no ambient cookie.
+  - remake/backend/src/remake/identity/origin.py:1-76 — 2026-12-23 — fetch metadata decides when present, so a proxy that rewrites `Host` is harmless; else `Origin` against `Host`; neither header refuses, and scripted clients send the metadata header themselves.
+  - whatToWatch/web/top_movies_api.py:18-37 — 2026-12-24 — Flask (WSGI) request hook for a loopback-only page: a changing request needs an `Origin` equal to the request's own host URL, so a missing one refuses; a host-name allowlist stops DNS rebinding; framing is denied.
+- notes: 2026-12-23 admission check: the first three count (same problem, same raw ASGI shape, three repos). remake was written after reading two of them, so it is the consumer, not a sighting. Starlette ships no such guard, and token-based CSRF packages need a form or cookie round trip that a JSON API lacks. Parameters: missing-header policy, trusted origins, path predicate, exempt paths, refusal body. Raw ASGI needs no Starlette import, so no dependency.
+
+## bash-from-pytest-windows — run a POSIX shell script under Git Bash from pytest on Windows
+- status: candidate
+- language: python
+- sightings:
+  - evertold/backend/tests/script_support.py:11-39 — 2026-12-23 — resolves the Git for Windows shell while avoiding the WSL launcher stub, and converts Windows paths to MSYS form for variables the shell does not translate itself.
+
+## safe-display-filename — turn free text into a short filename that is legal on Windows
+- status: candidate
+- language: python
+- sightings:
+  - potd/backend/src/potd/viewer/mail/kinds/_shared.py:21-62 — 2026-12-26 — `image_filename`: Windows-reserved and unprintable characters become spaces, whitespace collapses, stdlib textwrap cuts at a word boundary, edge punctuation is stripped; an ISO date prefix means an empty result is still a valid name.
+- notes: Reserved device names need no handling when a prefix is always present; a general version must handle them.
+
+## sqlite-immediate-tx — all-or-nothing writes and versioned schema creation on stdlib sqlite3
+- status: candidate
+- sightings:
+  - followup/src/followup/store.py:252-281 — 2026-12-27 — autocommit connection; a context manager opens an immediate or deferred transaction and rolls back on any exception; schema created statement by statement inside it, the user version re-read under the lock and set before commit; a newer version is refused.
+- notes: the transaction helper and the version gate could be separate; upgrade steps not yet seen.
+
+## stamp-retention — delete old stamp-named files, keeping the newest ones
+- status: candidate
+- language: python
+- sightings:
+  - followup/src/followup/cli.py:132-144 — 2026-12-27 — only names fully matching a stamped pattern are candidates, so hand-made files are never touched; newest chosen by name order, not mtime; a file that cannot be deleted is warned about and skipped.
+- notes: pairs with the stamped snapshot helper, which leaves retention to the caller.
+
+## child-tree-kill-on-timeout — run a child process under a time limit and end its whole tree when it expires
+- status: candidate
+- language: python
+- sightings:
+  - llmpool/src/llmpool/runner.py:125-209 — 2026-12-27 — `_kill_tree` and `_stop`: the Windows tree-kill tool, by full path and before the parent dies because it finds descendants through it, then a plain kill, a bounded reap and pipe close. A watchdog timer backs up the pipe read, whose stdin write has no limit on Windows; the timeout is raised outside the handler so the argument list never reaches a traceback.
+- notes: subprocess timeouts end only the direct child. Pairs with win-child-dies-with-parent, which covers the parent dying first. A POSIX port would use a new session and a process-group signal.
+
+## which-without-cwd — find a program on PATH without searching the current directory
+- status: candidate
+- language: python
+- sightings:
+  - llmpool/src/llmpool/runner.py:59-72 — 2026-12-27 — `find_claude`: calls shutil.which once per absolute PATH folder, because a bare name also searches the current directory first on Windows; empty and relative entries are skipped; a batch shim is refused, since its arguments would pass through the command interpreter.
+- notes: a general version takes the program name and whether batch shims are allowed.
+
+## jsonl-lenient-parse — parse JSON Lines output from a tool that also prints other text
+- status: candidate
+- language: python
+- sightings:
+  - llmpool/src/llmpool/runner.py:112-122 — 2026-12-27 — `_parse_events`: undecodable bytes replaced, split on newline only because splitlines also breaks at Unicode separators that JSON strings may hold raw; lines that are not JSON objects are skipped silently, including ones nested too deeply.
+- notes: whether to skip or report a bad line should be a parameter.

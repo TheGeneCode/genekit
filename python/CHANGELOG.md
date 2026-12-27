@@ -4,6 +4,53 @@
 
 - Nothing yet.
 
+## py-v1.0.0 — 2026-12-25
+
+### Changed
+- **Breaking: log files are size-limited by default.** `configure_logging`, `add_file_handler` and
+  `add_scoped_file_handler` now roll a log file over at 5 MB and keep 3 backups (about 20 MB in
+  all) when the caller passes no rotation arguments. Before, such a file grew forever.
+  `rotate_bytes` and `backup_count` now default to `None`, meaning `DEFAULT_ROTATE_BYTES` and
+  `DEFAULT_BACKUP_COUNT` (both new public constants).
+  - Opt out with `rotate_bytes=0` alone; the file then grows without bound, as before.
+  - A positive value may be given for either argument alone and the other takes its default. That
+    used to raise `ValueError`. `backup_count > 0` with an explicit `rotate_bytes=0`, and
+    `rotate_bytes > 0` with an explicit `backup_count=0`, still raise.
+  - `backup_count=0` alone, with a log file, now raises `ValueError`: it used to mean no limit,
+    which is now spelled `rotate_bytes=0`.
+  - `dedicated_file_logger` is unchanged and never rotates: its files are trails that callers may
+    read back.
+
+### Added
+- `add_scoped_file_handler` accepts `rotate_bytes` and `backup_count`, so it can opt out too.
+- **A log that loses recent history says so.** A size limit can hide a runaway logger, because the
+  flood deletes the useful records. When a rollover deletes records younger than `min_history`
+  (default `DEFAULT_MIN_HISTORY`, 7 days), the new file starts with a warning, `log history is down
+  to 9 hours (expected 7 days): ...`, naming the logger that wrote the most. All three size-limited
+  entry points take `min_history`; `timedelta(0)` turns the warning off.
+
+### Fixed
+- **A blocked rollover no longer drops records and backups.** Windows refuses to rename a file that
+  anything else holds open. The stdlib handler then dropped each record and shifted the backups
+  away. Now the live file is renamed first and the oldest backup is deleted last; if a step fails,
+  the others are undone, logging carries on in the same file, and the rollover is tried again
+  later.
+
+### Migration
+Check each call that passes a log file path but no rotation arguments. Pass `rotate_bytes=0` if the
+file must keep every record, or if more than one process or handler writes to it.
+
+A log that is already over the limit moves to `.1` whole on the first write, so the total can stay
+above 20 MB until that backup ages out, three rollovers later. Copy it first if you need it.
+
+A file with a small limit or a busy debug log may now carry the new warning. Raise its limit, or pass
+a shorter `min_history`.
+
+- **Check before bumping:** remove-the-bloat, Plex. Both open log files without rotation arguments.
+- **No change needed:** Starling, MeadowLark, personal-agents, quicknote and whatToWatch pass both
+  arguments; remake and potd log to the console only; evertold and heron do not use
+  `genekit.logging`.
+
 ## py-v0.6.0 — 2026-11-10
 
 ### Added

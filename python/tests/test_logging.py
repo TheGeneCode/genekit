@@ -3,9 +3,12 @@
 import builtins
 import importlib.util
 import logging
+import os
 import re
 import threading
+import time
 from contextvars import copy_context
+from datetime import timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -14,9 +17,13 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from genekit.logging import (
+    DEFAULT_BACKUP_COUNT,
+    DEFAULT_ROTATE_BYTES,
     VERBOSE_DATEFMT,
     VERBOSE_FMT,
+    _describe_age,
     _resolve_level,
+    _resolve_rotation,
     _ScopeFilter,
     _validate_rotation,
     add_file_handler,
@@ -441,12 +448,336 @@ def _root_file_handler() -> logging.Handler:
     return file_handlers[0]
 
 
-def test_configure_logging_default_is_plain_file_not_rotating(tmp_path):
-    """Default rotate_bytes=0 keeps the pre-existing plain FileHandler — no behaviour change."""
-    configure_logging(console="none", log_file=tmp_path / "run.log")
-    handler = _root_file_handler()
+def _open_via(
+    entry: str, path: Path, rotate_bytes: int | None = None, backup_count: int | None = None
+) -> logging.Handler:
+    """Open a log file through one of the three size-limited entry points."""
+    if entry == "configure_logging":
+        configure_logging(
+            console="none", log_file=path, rotate_bytes=rotate_bytes, backup_count=backup_count
+        )
+        return _root_file_handler()
+    configure_logging(console="plain")
+    if entry == "add_file_handler":
+        return add_file_handler(path, rotate_bytes=rotate_bytes, backup_count=backup_count)
+    return add_scoped_file_handler(
+        path, "job", rotate_bytes=rotate_bytes, backup_count=backup_count
+    )
+
+
+_LIMITED_ENTRIES = ["configure_logging", "add_file_handler", "add_scoped_file_handler"]
+
+
+@pytest.mark.parametrize("entry", _LIMITED_ENTRIES)
+def test_log_file_is_size_limited_by_default(tmp_path, entry):
+    handler = _open_via(entry, tmp_path / "run.log")
+    assert isinstance(handler, RotatingFileHandler)
+    assert (handler.maxBytes, handler.backupCount) == (DEFAULT_ROTATE_BYTES, DEFAULT_BACKUP_COUNT)
+
+
+@pytest.mark.parametrize("entry", _LIMITED_ENTRIES)
+@pytest.mark.parametrize("rotation", [{"rotate_bytes": 0}, {"rotate_bytes": 0, "backup_count": 0}])
+def test_rotate_bytes_zero_opts_out_of_the_limit(tmp_path, entry, rotation):
+    handler = _open_via(entry, tmp_path / "run.log", **rotation)
     assert type(handler) is logging.FileHandler
-    assert not isinstance(handler, RotatingFileHandler)
+
+
+@pytest.mark.parametrize("entry", _LIMITED_ENTRIES)
+def test_one_rotation_argument_takes_the_other_default(tmp_path, entry):
+    handler = _open_via(entry, tmp_path / "bytes.log", rotate_bytes=1024)
+    assert isinstance(handler, RotatingFileHandler)
+    assert (handler.maxBytes, handler.backupCount) == (1024, DEFAULT_BACKUP_COUNT)
+    handler = _open_via(entry, tmp_path / "count.log", backup_count=7)
+    assert isinstance(handler, RotatingFileHandler)
+    assert (handler.maxBytes, handler.backupCount) == (DEFAULT_ROTATE_BYTES, 7)
+
+
+def _all_text(log_file: Path) -> str:
+    return "".join(_read(p) for p in log_file.parent.glob(f"{log_file.name}*"))
+
+
+def _log_lines(tag: str, count: int) -> list[str]:
+    lines = [f"{tag}-{i:03d}-end" for i in range(count)]
+    for line in lines:
+        get_logger("demo").info(line)
+    return lines
+
+
+@pytest.mark.parametrize("blocked", ["run.log", "run.log.1", "run.log.2", "run.log.3"])
+def test_blocked_rollover_keeps_every_record_and_resumes(tmp_path, monkeypatch, blocked):
+    """A rename Windows would refuse, simulated so that every OS runs this."""
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=2000, backup_count=3)
+    before = _log_lines("before", 140)  # about 7 KB: every backup is in use
+    assert (tmp_path / "run.log.3").exists()
+
+    def refuse_blocked(real):
+        def move(self, target):
+            if self.name == blocked:
+                raise PermissionError(13, "held open", str(self))
+            return real(self, target)
+
+        return move
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "rename", refuse_blocked(Path.rename))
+        patched.setattr(Path, "replace", refuse_blocked(Path.replace))
+        during = _log_lines("during", 60)
+    text = _all_text(log_file)
+    assert [line for line in before + during if line not in text] == []
+
+    after = _log_lines("after", 10)
+    assert log_file.stat().st_size < 2000  # released: rolled over again
+    assert not (tmp_path / "run.log.rolling").exists()
+    assert after[-1] in _read(log_file)
+
+
+def test_failed_reopen_after_rollover_does_not_kill_the_handler(tmp_path, monkeypatch):
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=500, backup_count=3)
+    handler = _root_file_handler()
+    monkeypatch.setattr(logging, "raiseExceptions", False)  # keep the reported error off stderr
+
+    def refuse():
+        monkeypatch.undo()
+        raise PermissionError(13, "locked")
+
+    _log_lines("before", 5)
+    monkeypatch.setattr(handler, "_open", refuse)
+    _log_lines("during", 10)  # the first rollover in here cannot reopen the file
+    after = _log_lines("after", 3)
+    text = _all_text(log_file)
+    assert [line for line in after if line not in text] == []
+    configure_logging(console="plain")  # closing the handler must not raise either
+
+
+def test_log_held_open_by_a_reader_loses_nothing(tmp_path):
+    """The real thing: on Windows the open reader blocks the rename; elsewhere it does not."""
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=2000, backup_count=9)
+    before = _log_lines("before", 10)
+    with log_file.open(encoding="utf-8"):
+        during = _log_lines("during", 60)
+    text = _all_text(log_file)
+    assert [line for line in before + during if line not in text] == []
+
+
+def test_rollover_interrupted_by_a_crash_is_finished_later(tmp_path):
+    log_file = tmp_path / "run.log"
+    (tmp_path / "run.log.rolling").write_text("from the dead process\n", encoding="utf-8")
+    configure_logging(console="none", log_file=log_file, rotate_bytes=500, backup_count=3)
+    _log_lines("x", 12)  # one rollover
+    assert _read(tmp_path / "run.log.2") == "from the dead process\n"
+    assert not (tmp_path / "run.log.rolling").exists()
+
+
+def test_rollover_that_cannot_restore_the_live_file_keeps_it_for_later(tmp_path, monkeypatch):
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=500, backup_count=3)
+
+    def refuse_rolling(real):
+        def move(self, target):
+            if self.name == "run.log.rolling":
+                raise PermissionError(13, "held open", str(self))
+            return real(self, target)
+
+        return move
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "rename", refuse_rolling(Path.rename))
+        patched.setattr(Path, "replace", refuse_rolling(Path.replace))
+        during = _log_lines("during", 20)
+    assert (tmp_path / "run.log.rolling").exists()
+    after = _log_lines("after", 12)
+    text = _all_text(log_file)
+    assert [line for line in during + after if line not in text] == []
+    assert not (tmp_path / "run.log.rolling").exists()
+
+
+_SHORT_HISTORY = "log history is down to"
+
+
+def _roll_away_a_backup(log_file: Path, age: timedelta, **options) -> list[str]:
+    """Make the next rollover delete a backup last written ``age`` ago; return the new live file."""
+    backup = log_file.with_name("run.log.1")
+    backup.write_text("old\n", encoding="utf-8")
+    written = time.time() - age.total_seconds()
+    os.utime(backup, (written, written))
+    log_file.write_text("x" * 1000 + "\n", encoding="utf-8")
+    configure_logging(
+        console="none", log_file=log_file, rotate_bytes=1000, backup_count=1, **options
+    )
+    get_logger("demo").info("next")
+    return _read(log_file).splitlines()
+
+
+@pytest.mark.parametrize(
+    ("age", "options", "expected"),
+    [
+        (timedelta(hours=9, minutes=1), {}, "9 hours (expected 7 days)"),
+        (timedelta(days=6, hours=23), {}, "6 days (expected 7 days)"),
+        (timedelta(days=7, minutes=1), {}, None),
+        (timedelta(days=-1), {}, None),  # the clock was set back
+        (timedelta(hours=9), {"min_history": timedelta(0)}, None),
+        (timedelta(hours=9), {"min_history": timedelta(hours=8)}, None),
+        (timedelta(days=8, minutes=1), {"min_history": timedelta(days=30)}, "8 days (expected 30"),
+    ],
+)
+def test_deleting_young_records_warns_in_the_new_file(tmp_path, age, options, expected):
+    lines = _roll_away_a_backup(tmp_path / "run.log", age, **options)
+    assert "next" in lines[-1]
+    if expected is None:
+        assert len(lines) == 1
+    else:
+        assert len(lines) == 2
+        assert "WARNING genekit.logging: " + _SHORT_HISTORY in lines[0]
+        assert expected in lines[0]
+
+
+def test_short_history_warning_names_the_logger_that_wrote_most_text(tmp_path):
+    """Counted by size, not by records: one huge message fills a file as well as many small ones."""
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=4000, backup_count=2)
+    for _ in range(60):
+        for _ in range(2):
+            get_logger("chatty").info("x")
+        if not log_file.with_name("run.log.2").exists():
+            assert _SHORT_HISTORY not in _all_text(log_file)  # nothing deleted yet
+        get_logger("flood").info("y" * 400)
+    first = _read(log_file).splitlines()[0]
+    share = re.search(r"logger 'flood' wrote (\d+)% of the text", first)
+    assert share is not None
+    assert 60 <= int(share[1]) < 100
+
+
+def test_short_history_warning_reaches_a_scoped_file_above_its_level(tmp_path):
+    log_file = tmp_path / "job.log"
+    configure_logging(console="plain")
+    add_scoped_file_handler(log_file, "job", "ERROR", rotate_bytes=500, backup_count=1)
+    with scoped_logging("job"):
+        for _ in range(30):
+            get_logger("demo").error("z" * 80)
+    assert _SHORT_HISTORY in _read(log_file).splitlines()[0]
+
+
+@pytest.mark.parametrize("entry", _LIMITED_ENTRIES)
+def test_negative_min_history_raises_before_creating_anything(tmp_path, entry):
+    log_file = tmp_path / "not-yet" / "run.log"
+    bad = timedelta(seconds=-1)
+    with pytest.raises(ValueError, match="min_history must be >= 0"):
+        if entry == "configure_logging":
+            configure_logging(log_file=log_file, min_history=bad)
+        elif entry == "add_file_handler":
+            add_file_handler(log_file, min_history=bad)
+        else:
+            add_scoped_file_handler(log_file, "job", min_history=bad)
+    assert not log_file.parent.exists()
+
+
+def test_short_history_warning_after_a_crash_dates_the_newest_deleted_record(tmp_path):
+    """Finishing a dead process's rollover deletes two files; the younger one sets the age."""
+    leftover = tmp_path / "run.log.rolling"
+    leftover.write_text("from the dead process", encoding="utf-8")
+    written = time.time() - timedelta(hours=2, minutes=1).total_seconds()
+    os.utime(leftover, (written, written))
+    lines = _roll_away_a_backup(tmp_path / "run.log", timedelta(days=30))
+    assert "2 hours (expected 7 days)" in lines[0]
+
+
+def test_unformattable_records_are_not_credited_to_their_logger(tmp_path, monkeypatch):
+    monkeypatch.setattr(logging, "raiseExceptions", False)  # keep the reported error off stderr
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=2000, backup_count=1)
+    for _ in range(40):
+        get_logger("writer").info("y" * 300)
+        for _ in range(5):
+            get_logger("broken").info("%d", "not a number")
+    assert "logger 'writer' wrote " in _read(log_file).splitlines()[0]
+
+
+def test_short_history_share_starts_again_after_each_rollover(tmp_path):
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=4000, backup_count=1)
+    for _ in range(100):
+        get_logger("earlier").info("y" * 300)
+    for _ in range(100):
+        get_logger("later").info("y" * 300)
+    assert "logger 'later' wrote " in _read(log_file).splitlines()[0]
+
+
+def test_dropped_backup_that_cannot_be_deleted_loses_no_record(tmp_path, monkeypatch):
+    """The last step of a rollover fails after every file has already moved."""
+    log_file = tmp_path / "run.log"
+    configure_logging(console="none", log_file=log_file, rotate_bytes=2000, backup_count=2)
+    real = Path.unlink
+
+    def refuse(self, missing_ok=False):
+        if self.name == "run.log.dropped":
+            raise PermissionError(13, "held open", str(self))
+        real(self, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", refuse)
+        _log_lines("before", 140)
+        recent = _log_lines("during", 30)  # less than the live file and backups hold
+    recent += _log_lines("after", 10)
+    text = _all_text(log_file)
+    assert [line for line in recent if line not in text] == []
+    assert log_file.stat().st_size < 2000
+
+
+@pytest.mark.parametrize("entry", _LIMITED_ENTRIES)
+def test_min_history_zero_silences_the_warning_through_every_entry(tmp_path, entry):
+    log_file = tmp_path / "run.log"
+    options = {"rotate_bytes": 500, "backup_count": 1, "min_history": timedelta(0)}
+    if entry == "configure_logging":
+        configure_logging(console="none", log_file=log_file, **options)
+    else:
+        configure_logging(console="plain")
+        if entry == "add_file_handler":
+            add_file_handler(log_file, **options)
+        else:
+            add_scoped_file_handler(log_file, "job", **options)
+    with scoped_logging("job"):
+        _log_lines("x", 60)
+    assert log_file.with_name("run.log.1").exists()
+    assert _SHORT_HISTORY not in _all_text(log_file)
+
+
+@given(seconds=st.floats(min_value=0, max_value=1e9))
+def test_describe_age_property(seconds):
+    """Never overstates the age, and rounding never hides more than half of what it shows."""
+    text = _describe_age(seconds)
+    if text == "under 2 minutes":
+        assert seconds < 120
+        return
+    number, unit = text.split()
+    shown = int(number) * {"days": 86_400, "hours": 3_600, "minutes": 60}[unit]
+    assert int(number) >= 2
+    assert shown <= seconds < shown * 1.5
+
+
+def test_dedicated_file_logger_is_never_rotated(tmp_path):
+    """Its files are trails the caller may read back, so the default limit must not reach them."""
+    logger = dedicated_file_logger("trail", tmp_path / "trail.log")
+    assert [type(h) for h in logger.handlers] == [logging.FileHandler]
+
+
+@given(
+    rotate_bytes=st.none() | st.integers(min_value=-10, max_value=10**9),
+    backup_count=st.none() | st.integers(min_value=-10, max_value=10**6),
+)
+def test_resolve_rotation_property(rotate_bytes, backup_count):
+    """Explicit values survive, omitted ones get a default, and only 0 bytes means no limit."""
+    try:
+        resolved = _resolve_rotation(rotate_bytes, backup_count)
+    except ValueError:
+        assert (rotate_bytes or 0) < 0 or backup_count is not None
+        return
+    assert _rotation_is_valid(*resolved)
+    assert rotate_bytes in (None, resolved[0])
+    assert backup_count in (None, resolved[1])
+    assert (resolved[0] == 0) == (rotate_bytes == 0)
 
 
 def test_configure_logging_rotating_handler_wired(tmp_path):
@@ -483,14 +814,22 @@ def test_configure_logging_negative_backup_count_raises(tmp_path):
         )
 
 
-def test_configure_logging_backup_count_without_rotate_bytes_raises(tmp_path):
+def test_configure_logging_backup_count_with_limit_off_raises(tmp_path):
     with pytest.raises(ValueError, match="backup_count > 0 requires rotate_bytes"):
-        configure_logging(console="none", log_file=tmp_path / "run.log", backup_count=3)
+        configure_logging(
+            console="none", log_file=tmp_path / "run.log", rotate_bytes=0, backup_count=3
+        )
 
 
-def test_configure_logging_rotate_bytes_without_log_file_raises():
+def test_configure_logging_rotation_without_log_file_raises():
     with pytest.raises(ValueError, match="rotate_bytes > 0 requires log_file"):
         configure_logging(console="plain", rotate_bytes=1024, backup_count=3)
+    with pytest.raises(ValueError, match="backup_count > 0 requires log_file"):
+        configure_logging(console="plain", backup_count=3)
+    with pytest.raises(ValueError, match="rotate_bytes must be >= 0"):
+        configure_logging(console="plain", rotate_bytes=-1)
+    configure_logging(console="plain", rotate_bytes=0, backup_count=0)  # nothing to limit
+    configure_logging(console="plain", backup_count=0)
 
 
 def test_configure_logging_rotate_bytes_positive_backup_zero_raises(tmp_path):
@@ -511,9 +850,9 @@ def test_add_file_handler_rotating(tmp_path):
     assert handler.backupCount == 1
 
 
-def test_add_file_handler_backup_count_without_rotate_bytes_raises(tmp_path):
+def test_add_file_handler_backup_count_with_limit_off_raises(tmp_path):
     with pytest.raises(ValueError, match="backup_count > 0 requires rotate_bytes"):
-        add_file_handler(tmp_path / "x.log", backup_count=2)
+        add_file_handler(tmp_path / "x.log", rotate_bytes=0, backup_count=2)
 
 
 def test_add_file_handler_negative_rotate_bytes_raises(tmp_path):
@@ -613,14 +952,16 @@ def test_validate_rotation_property(rotate_bytes, backup_count):
             _validate_rotation(rotate_bytes, backup_count)
 
 
-def _call_with_bad_level(entry: str, log_file: Path, **extra: int) -> None:
+def _call_with_bad_level(entry: str, log_file: Path, rotate_bytes: int | None = None) -> None:
     """Invoke one public entry point that opens ``log_file`` with an unknown level."""
     if entry == "add_file_handler":
-        add_file_handler(log_file, level="nope", **extra)
+        add_file_handler(log_file, level="nope", rotate_bytes=rotate_bytes)
     elif entry == "add_scoped_file_handler":
         add_scoped_file_handler(log_file, "lbl", level="nope")
     else:
-        configure_logging(level="nope", console="none", log_file=log_file, **extra)
+        configure_logging(
+            level="nope", console="none", log_file=log_file, rotate_bytes=rotate_bytes
+        )
 
 
 _FILE_ENTRY_POINTS = ["add_file_handler", "add_scoped_file_handler", "configure_logging"]
@@ -640,7 +981,7 @@ def test_invalid_level_beats_invalid_rotation_with_no_side_effects(tmp_path, ent
     """Level error is raised first even when rotation args are also bad."""
     log_file = tmp_path / "not-yet" / "run.log"
     with pytest.raises(ValueError, match="Unknown level"):
-        _call_with_bad_level(entry, log_file, rotate_bytes=-1, backup_count=-1)
+        _call_with_bad_level(entry, log_file, rotate_bytes=-1)
     assert not (tmp_path / "not-yet").exists()
 
 
@@ -704,3 +1045,54 @@ def test_resolve_level_known_names_case_insensitive_property(name, flips):
         c.lower() if flip else c.upper() for c, flip in zip(name.ljust(8, "_"), flips, strict=True)
     ).rstrip("_")
     assert _resolve_level(mixed) == logging._nameToLevel[name]
+
+
+@pytest.mark.parametrize("entry", _LIMITED_ENTRIES)
+def test_invalid_rotation_leaves_no_directory_and_root_untouched(tmp_path, entry):
+    configure_logging("WARNING", console="plain", log_file=tmp_path / "old.log")
+    root = logging.getLogger()
+    before = list(root.handlers)
+    old_handler = _root_file_handler()
+    assert isinstance(old_handler, logging.FileHandler)
+    log_file = tmp_path / "not-yet" / "run.log"
+    with pytest.raises(ValueError, match="backup_count > 0 requires rotate_bytes"):
+        if entry == "configure_logging":
+            configure_logging(log_file=log_file, rotate_bytes=0, backup_count=1)
+        elif entry == "add_file_handler":
+            add_file_handler(log_file, rotate_bytes=0, backup_count=1)
+        else:
+            add_scoped_file_handler(log_file, "job", rotate_bytes=0, backup_count=1)
+    assert not (tmp_path / "not-yet").exists()
+    assert root.handlers == before
+    assert root.level == logging.WARNING
+    assert old_handler.stream is not None
+
+
+@pytest.mark.parametrize("entry", _LIMITED_ENTRIES)
+def test_oversized_existing_log_is_kept_on_open_and_moved_to_backup_on_write(tmp_path, entry):
+    """Upgrading onto a file that grew past the limit must not truncate it."""
+    log_file = tmp_path / "run.log"
+    old = "old record\n" * 100
+    log_file.write_text(old, encoding="utf-8")
+    _open_via(entry, log_file, rotate_bytes=256)
+    assert _read(log_file) == old
+    with scoped_logging("job"):
+        get_logger("demo").warning("new record")
+    assert _read(tmp_path / "run.log.1") == old
+    assert "new record" in _read(log_file)
+
+
+def test_scoped_handlers_keep_routing_by_label_across_rollover(tmp_path):
+    configure_logging(console="plain")
+    for label in ("a", "b"):
+        add_scoped_file_handler(tmp_path / f"{label}.log", label, rotate_bytes=200)
+    logger = get_logger("demo")
+    for i in range(12):
+        for label in ("a", "b"):
+            with scoped_logging(label):
+                logger.info(f"from-{label}-{i}")
+    for label, other in (("a", "b"), ("b", "a")):
+        assert (tmp_path / f"{label}.log.1").exists()
+        text = "".join(_read(p) for p in tmp_path.glob(f"{label}.log*"))
+        assert f"from-{label}-11" in text
+        assert f"from-{other}-" not in text
