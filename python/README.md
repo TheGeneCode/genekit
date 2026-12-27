@@ -42,31 +42,34 @@ reality is worse than no registry, because the next break will trust it.
 | `logging` | remove-the-bloat | py-v0.4.0 |
 | `logging` | Starling | py-v0.4.0 |
 | `logging` | MeadowLark | py-v0.6.0 |
-| `logging` | personal-agents | py-v0.6.0 |
+| `logging` | personal-agents | py-v1.1.0 |
 | `logging` | quicknote | py-v0.6.0 |
 | `logging` | Plex | py-v0.6.0 |
 | `logging` | remake | py-v1.1.0 |
-| `logging` | potd | py-v0.6.0 |
-| `logging` | whatToWatch | py-v0.6.0 |
+| `logging` | potd | py-v1.1.0 |
+| `logging` | whatToWatch | py-v1.1.0 |
 | `tz` | MeadowLark | py-v0.6.0 |
-| `tz` | personal-agents | py-v0.6.0 |
+| `tz` | personal-agents | py-v1.1.0 |
 | `tz` | remove-the-bloat | py-v0.4.0 |
 | `atomic_write` | Starling | py-v0.4.0 |
 | `atomic_write` | MeadowLark | py-v0.6.0 |
 | `atomic_write` | evertold | py-v1.1.0 |
 | `atomic_write` | remove-the-bloat | py-v0.4.0 |
-| `atomic_write` | potd | py-v0.6.0 |
+| `atomic_write` | potd | py-v1.1.0 |
 | `atomic_write` | remake | py-v1.1.0 |
-| `atomic_write` | personal-agents (civic-watch) | py-v0.6.0 |
+| `atomic_write` | personal-agents (civic-watch) | py-v1.1.0 |
 | `atomic_write` | heron (spike) | py-v0.6.0 |
-| `sqlite_snapshot` | potd | py-v0.6.0 |
+| `sqlite_snapshot` | potd | py-v1.1.0 |
 | `sqlite_snapshot` | quicknote | py-v0.6.0 |
 | `sqlite_snapshot` | remake | py-v1.1.0 |
 | `sqlite_snapshot` | evertold | py-v1.1.0 |
 | `backoff` | quicknote | py-v0.6.0 |
-| `backoff` | potd | py-v0.6.0 |
-| `backoff` | personal-agents | py-v0.6.0 |
+| `backoff` | potd | py-v1.1.0 |
+| `backoff` | personal-agents | py-v1.1.0 |
 | `backoff` | heron (spike) | py-v0.6.0 |
-| `backoff` | whatToWatch | py-v0.6.0 |
+| `backoff` | whatToWatch | py-v1.1.0 |
 | `same_origin` | remake | py-v1.1.0 |
 | `same_origin` | evertold | py-v1.1.0 |
+| `same_origin` | potd | py-v1.1.0 |
+| `same_origin` | personal-agents | py-v1.1.0 |
+| `same_origin` | whatToWatch | py-v1.1.0 |

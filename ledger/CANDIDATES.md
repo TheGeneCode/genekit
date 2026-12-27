@@ -546,9 +546,9 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - notes: Promoted 2026-12-27 as `genekit.same_origin` (py-v1.1.0). Counted: potd, personal-agents and evertold (same problem, same raw ASGI shape); remake was written after reading two of them, and whatToWatch does it in a WSGI hook, so both are consumers. Starlette ships no such guard, and token-based CSRF packages need a form or cookie round trip that a JSON API lacks. Two token-free packages exist (asgi-cross-origin-protection, modern-csrf), but both were new in 2026, need a newer Python than genekit's floor, and document no mode where a configured origin replaces the `Host` comparison. Dropped: a `Referer` fallback and a WSGI class.
   - migrate: remake done 2026-12-27 at py-v1.1.0 — `SameOriginWriteGuard`; call sites edited, no shim. Accepted change: a user-started request (`Sec-Fetch-Site: none`) now passes.
   - migrate: evertold done 2026-12-27 at py-v1.1.0 — `SameOriginWriteGuard`; call sites edited, no shim. Accepted change: without fetch metadata, a present `Origin` must match `Host`.
-  - migrate: potd pending — adopt `SameOriginWriteGuard`.
-  - migrate: personal-agents pending — adopt `SameOriginWriteGuard`.
-  - migrate: whatToWatch pending — adopt `is_same_origin`.
+  - migrate: potd done 2026-12-27 at py-v1.1.0 — `SameOriginWriteGuard`; call sites edited, no shim. Accepted change: a user-started request without `Origin` passes, and every non-safe method is guarded.
+  - migrate: personal-agents done 2026-12-27 at py-v1.1.0 — `SameOriginWriteGuard`. Accepted change: `same-site` is refused, `Referer` is unread, `same-origin` metadata beats a mismatched `Host`.
+  - migrate: whatToWatch done 2026-12-27 at py-v1.1.0 — `is_same_origin`. Accepted change: without `Origin`, metadata saying `same-origin` or `none` now passes.
 
 ## bash-from-pytest-windows — run a POSIX shell script under Git Bash from pytest on Windows
 - status: candidate
