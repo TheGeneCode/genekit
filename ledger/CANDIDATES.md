@@ -570,11 +570,14 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - notes: the transaction helper and the version gate could be separate; upgrade steps not yet seen.
 
 ## stamp-retention — delete old stamp-named files, keeping the newest ones
-- status: candidate
+- status: ripe
 - language: python
 - sightings:
-  - followup/src/followup/cli.py:132-144 — 2026-12-27 — only names fully matching a stamped pattern are candidates, so hand-made files are never touched; newest chosen by name order, not mtime; a file that cannot be deleted is warned about and skipped.
-- notes: pairs with the stamped snapshot helper, which leaves retention to the caller.
+  - followup/src/followup/cli.py:176-192 — 2026-12-27 — only names fully matching a stamped pattern are candidates, so hand-made files are never touched; newest chosen by name order, not mtime; a file that cannot be deleted is warned about and skipped.
+  - evertold/backend/src/evertold/ops/prebackup.py:106-125 — 2026-12-28 — `prune`: the stamp comes first in the name and a free tail follows, so name order is time order; matches by extension only; a failed delete is logged and skipped, so it can never refuse the step it guards; returns what it removed.
+  - potd/backend/src/potd/ops/nasstore.py:36-65 — 2026-12-28 — POSIX shell, sent over a remote shell: names sorted in reverse and everything past the kept count removed; the stamp ends the name; a count below one is rejected before the call; two writes in one second wait, so names stay unique.
+  - remake/backend/src/remake/ops/snapshot.py:66-83 — 2026-12-28 — `prune`: keeps the last names matching a glob, so a hand-made file that fits the glob counts as one of ours; returns what it removed; a failed delete propagates.
+- notes: Ripeness re-checked 2026-12-28. Counted: followup, evertold and potd. Not counted: remake, whose slicing matches evertold's older code; it is a consumer. The stdlib has the pieces, but the usual sorted glob plus unlink also takes hand-made files, misreads a count of zero and stops at the first locked file; the log handlers only manage their own files. Dropped: folders as entries, and building the stamped name.
 
 ## child-tree-kill-on-timeout — run a child process under a time limit and end its whole tree when it expires
 - status: candidate

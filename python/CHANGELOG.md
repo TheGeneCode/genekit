@@ -4,6 +4,22 @@
 
 - Nothing yet.
 
+## py-v1.2.0 — 2026-12-28
+
+### Added
+- **`genekit.stamp_retention`**, promoted from the `stamp-retention` ledger candidate (3 independent
+  sightings across followup, evertold and potd).
+  - `prune_stamped`: delete all but the newest N files whose whole name fits a pattern such as
+    `"app-{stamp}.db.gz"`, `"env.{stamp}"` or `"{stamp}-*.db"`. Returns what it deleted.
+  - `stamped_files`: the same files with their times, oldest first, for "is a new backup due?".
+  - The stamp in the name decides the age, never the mtime. A file whose name does not fit in full,
+    or whose stamp is no real date, is never listed and never deleted.
+  - A file that cannot be deleted is logged and the rest still go; `on_error="raise"` raises after
+    trying them all. `keep` below 1 is refused.
+  - Symbolic links are neither counted nor deleted.
+  - Limits: no retention by age or size, files only, and an empty or half-written file still counts
+    as a backup.
+
 ## py-v1.1.0 — 2026-12-27
 
 ### Added

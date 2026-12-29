@@ -21,6 +21,7 @@ pull requests are not being taken.
 | `sqlite_snapshot` | consistent copy of a live (WAL) SQLite database, trusted only after the copy passes integrity_check: read-only source, never overwrites, failed copy removed or set aside, VACUUM INTO or page-exact backup | py-v0.5.0 |
 | `backoff` | capped exponential delay for a caller-owned retry loop: zero-based failure count, the cap always wins, exponent clamped so an unbounded counter never overflows, invalid input rejected | py-v0.6.0 |
 | `same_origin` | refuse state-changing browser requests from another site's page, without tokens: fetch metadata first, `Origin` as the fallback or as the rule when the app's own address is configured; ASGI middleware plus the bare decision for other frameworks | py-v1.1.0 |
+| `stamp_retention` | keep the newest N files that carry a time stamp in their name: the name decides the age, never the mtime; only a full match is ever deleted, so hand-made copies survive; a locked file is logged or raised as a parameter | py-v1.2.0 |
 
 The rich console needs the `rich` extra — `uv add "genekit[rich] @ git+..."`. Without it,
 `console="rich"` degrades silently to a plain stderr handler.

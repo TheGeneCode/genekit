@@ -1,6 +1,6 @@
 [project]
 name = "genekit"
-version = "1.1.0"
+version = "1.2.0"
 description = "Personal cross-app shared library (Python) — opinionated glue for decisions worth making once."
 readme = "README.md"
 requires-python = ">=3.10"
