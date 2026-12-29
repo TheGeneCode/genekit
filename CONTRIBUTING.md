@@ -9,9 +9,10 @@ genekit is a decisions library, not a utility package. Admission is governed by
 [CHARTER.md](CHARTER.md): a capability enters only after three independent sightings across at least
 two repos, each recorded in [ledger/CANDIDATES.md](ledger/CANDIDATES.md), and every public symbol
 clears a quality gate before any tag is cut. The evidence a promotion requires is evidence drawn from
-my own codebases, and those are private. A pull request adding a module therefore cannot satisfy the
-charter no matter how good the code is — the rule of three is not a formality I could waive for a good
-patch, it is the whole mechanism keeping this repo from becoming the grab-bag it was built not to be.
+my own codebases, and most of those are private. A pull request adding a module therefore cannot
+satisfy the charter no matter how good the code is — the rule of three is not a formality I could
+waive for a good patch, it is the whole mechanism keeping this repo from becoming the grab-bag it was
+built not to be.
 
 That is a statement about the process, not about your code.
 

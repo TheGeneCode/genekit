@@ -1,7 +1,7 @@
 """Mechanical guards on ``ledger/CANDIDATES.md``, the one public document made of private evidence.
 
-The ledger is public; every repo it cites is private. Its sighting and migration notes are written
-by agents mid-task *inside* those private repos — the moment a disclosure is least likely to be
+The ledger is public; most repos it cites are private. Its sighting and migration notes are written
+by agents mid-task *inside* those repos — the moment a disclosure is least likely to be
 noticed — so the notes are the highest-risk prose in the project.
 
 This file enforces the mechanical half of ``CHARTER.md`` § Ledger hygiene: the prohibited categories
@@ -337,8 +337,8 @@ def test_every_sighting_note_is_within_the_character_cap(slug: str) -> None:
 def test_every_migration_note_is_within_three_lines_and_the_cap(slug: str) -> None:
     """Migration and ``adopt-pending`` notes get three lines and 400 characters.
 
-    Longer reasoning belongs in the consumer's own repo, where it is private and where the people
-    it concerns will actually look for it.
+    Longer reasoning belongs in the consumer's own repo, where the people it concerns will
+    actually look for it.
     """
     for item in _note_items(_ENTRY_BODIES[slug]):
         if not item.text.startswith(("migrate:", "adopt-pending:")):

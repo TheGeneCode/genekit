@@ -33,10 +33,10 @@ degrades to the system local zone.
 
 ## Consumers registry
 
-Every repo that depends on genekit, and the tag it is pinned to. These repos are private — this is a
-maintenance ledger, not a directory of things you can go and read. It exists so that a breaking change
-has to name, in writing, every caller it breaks before it can be released; a registry that lags
-reality is worse than no registry, because the next break will trust it.
+Every repo that depends on genekit, and the tag it is pinned to. This is a maintenance ledger, not a
+directory: a name here does not mean the repo is one you can read. It exists so that a breaking
+change has to name, in writing, every caller it breaks before it can be released; a registry that
+lags reality is worse than no registry, because the next break will trust it.
 
 | Module | Consumer repo | Pinned tag |
 |---|---|---|

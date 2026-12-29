@@ -74,11 +74,13 @@ shared code.
 
 ## Ledger hygiene
 
-The ledger is public. Every repo it cites is private. That makes
-[ledger/CANDIDATES.md](ledger/CANDIDATES.md) a public document whose entire content is evidence
-about closed source, and it is written by agents mid-task *inside* those private repos — the moment
+The ledger is public. Most repos it cites are private. That makes
+[ledger/CANDIDATES.md](ledger/CANDIDATES.md) a public document whose content is mostly evidence
+about closed source, and it is written by agents mid-task *inside* those repos — the moment
 disclosure is least likely to be noticed. This section binds that moment. It applies to sighting
-notes, migration notes, and every other line of prose in the ledger.
+notes, migration notes, and every other line of prose in the ledger. It applies the same way when
+the cited repo is public: visibility changes, and a rule that depends on it has to be checked every
+time.
 
 A sighting is `<repo>/<path>:<lines> — <YYYY-MM-DD> — <note>`. **The coordinates always stay.** Repo
 name, path, and line range are the evidence the rule of three runs on; redacting them would leave
@@ -114,9 +116,9 @@ Migration and `adopt-pending` notes obey all of the above and one rule more: **t
 characters.** Such a note records the consumer, done-or-pending with a date, which genekit symbols
 it now calls, whether it landed as a shim or as call-site edits, and any behaviour change accepted
 — all stated in genekit's vocabulary, not the app's. Longer reasoning belongs in that consumer's own
-repo, where it is private and where the people it concerns will look for it. A sighting note is
-capped at 400 characters for the same reason: past that length a note has stopped describing the
-capability and started describing the app.
+repo, where the people it concerns will look for it. A sighting note is capped at 400 characters for
+the same reason: past that length a note has stopped describing the capability and started
+describing the app.
 
 The test, applied before saving: **would this note still be useful to a reader who has never seen
 that repo, and does it disclose anything they could not already infer from the path?** If the first

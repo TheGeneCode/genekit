@@ -589,6 +589,7 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - language: python
 - sightings:
   - llmpool/src/llmpool/runner.py:125-209 — 2026-12-27 — `_kill_tree` and `_stop`: the Windows tree-kill tool, by full path and before the parent dies because it finds descendants through it, then a plain kill, a bounded reap and pipe close. A watchdog timer backs up the pipe read, whose stdin write has no limit on Windows; the timeout is raised outside the handler so the argument list never reaches a traceback.
+  - personal-agents/apps/job-desk/src/job_desk/claude.py:158-275 — 2026-12-28 — `_run` and `_kill_tree`: stdin comes from a temporary file, so no write can block; a daemon thread queues output lines and the caller polls the queue against one deadline, which keeps an interrupt responsive. Any exception, also one raised while judging a line that just arrived, ends the tree.
 - notes: subprocess timeouts end only the direct child. Pairs with win-child-dies-with-parent, which covers the parent dying first. A POSIX port would use a new session and a process-group signal.
 
 ## which-without-cwd — find a program on PATH without searching the current directory
@@ -596,6 +597,7 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - language: python
 - sightings:
   - llmpool/src/llmpool/runner.py:59-72 — 2026-12-27 — `find_claude`: calls shutil.which once per absolute PATH folder, because a bare name also searches the current directory first on Windows; empty and relative entries are skipped; a batch shim is refused, since its arguments would pass through the command interpreter.
+  - personal-agents/apps/job-desk/src/job_desk/claude.py:88-98 — 2026-12-28 — `find_claude`: no shutil.which; joins the full file name, extension included, to each absolute PATH folder and tests for a file. A batch shim earlier on PATH is passed over instead of ending the search, unreadable folders are skipped, and it behaves the same on every platform.
 - notes: a general version takes the program name and whether batch shims are allowed.
 
 ## jsonl-lenient-parse — parse JSON Lines output from a tool that also prints other text
@@ -603,4 +605,19 @@ function. Admission rules and the quality gate live in [../CHARTER.md](../CHARTE
 - language: python
 - sightings:
   - llmpool/src/llmpool/runner.py:112-122 — 2026-12-27 — `_parse_events`: undecodable bytes replaced, split on newline only because splitlines also breaks at Unicode separators that JSON strings may hold raw; lines that are not JSON objects are skipped silently, including ones nested too deeply.
+  - personal-agents/apps/job-desk/src/job_desk/claude.py:178-183 — 2026-12-28 — `_parse_event`: one line of bytes in, an object or nothing out, so it serves a live stream; the caller iterates a binary pipe, which splits on newline only, and can act on a line before the process has ended. Undecodable bytes are replaced; lines that are not JSON objects are dropped silently.
 - notes: whether to skip or report a bad line should be a parameter.
+
+## single-instance-lock — let only one copy of a program run at a time
+- status: candidate
+- language: python
+- sightings:
+  - personal-agents/apps/job-desk/src/job_desk/runner.py — 2026-12-28 — `single_instance`: context manager over a non-blocking OS lock on one byte of a lock file, with the Windows and POSIX primitives chosen by platform; yields whether the lock was won instead of raising. The operating system drops the lock when the process dies, so a crash leaves nothing to clean up.
+- notes: wait-or-skip would be a parameter.
+
+## atomic-stream-write — write a large file piece by piece, then swap it into place
+- status: candidate
+- language: python
+- sightings:
+  - personal-agents/apps/web-ui/src/web_ui/db/backups.py:86-96 — 2026-12-28 — `_write_gzip`: copies a file through gzip in chunks into a fixed-name partial file beside the target, then renames it, so memory use does not grow with the input. The partial file is removed on failure, and one left by a killed process is overwritten by the next run.
+- notes: `genekit.atomic_write` takes the whole content in memory; a context manager that yields the open handle would cover both.

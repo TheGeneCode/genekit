@@ -37,6 +37,13 @@ dev = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+# Supply-chain cooldown: `uv lock` ignores releases uploaded less than 7 days ago. Stored in uv.lock
+# as a span, so `uv sync --locked` does not go stale as time passes. The uv entry in
+# .github/dependabot.yml must wait at least as long. Urgent security fix:
+# `uv lock --upgrade-package <pkg> --exclude-newer-package <pkg>=false`.
+exclude-newer = "7 days"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/genekit"]
 
